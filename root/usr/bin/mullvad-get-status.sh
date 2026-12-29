@@ -4,6 +4,9 @@
 
 . /usr/lib/mullvad/common.sh
 
+CURRENT_HOST="N/A"
+CURRENT_DESC="Not configured"
+
 # Print a "not connected" status with an error message and exit
 fail() {
     cat <<EOF
@@ -12,8 +15,8 @@ fail() {
     "interface": "$(escape_json "$WG_INTERFACE")",
     "error": "$(escape_json "$1")",
     "endpoint": "N/A",
-    "current_host": "N/A",
-    "current_server": "Not configured",
+    "current_host": "$(escape_json "$CURRENT_HOST")",
+    "current_server": "$(escape_json "$CURRENT_DESC")",
     "latest_handshake": "Never",
     "transfer_rx": "0 B",
     "transfer_tx": "0 B"
@@ -25,23 +28,21 @@ EOF
 # Get the configured or auto-detected WireGuard interface
 resolve_interface || fail "$WG_ERROR"
 
-# Get WireGuard status
-WG_STATUS=$(wg show "$WG_INTERFACE" 2>/dev/null)
-
-[ -n "$WG_STATUS" ] || fail "WireGuard interface $WG_INTERFACE is not running"
-
 # Find the peer section for this interface
 PEER_SECTION=$(find_peer_section "$WG_INTERFACE")
 
 # Get current server info from UCI
-CURRENT_HOST="N/A"
-CURRENT_DESC="Not configured"
 if [ -n "$PEER_SECTION" ]; then
     CURRENT_HOST=$(uci -q get "network.${PEER_SECTION}.endpoint_host" 2>/dev/null)
     CURRENT_DESC=$(uci -q get "network.${PEER_SECTION}.description" 2>/dev/null)
     [ -z "$CURRENT_HOST" ] && CURRENT_HOST="N/A"
     [ -z "$CURRENT_DESC" ] && CURRENT_DESC="Mullvad VPN Server"
 fi
+
+# Get WireGuard status
+WG_STATUS=$(wg show "$WG_INTERFACE" 2>/dev/null)
+
+[ -n "$WG_STATUS" ] || fail "WireGuard interface $WG_INTERFACE is not running"
 
 # Parse WireGuard output
 ENDPOINT=$(echo "$WG_STATUS" | grep "endpoint:" | awk '{print $2}' | head -1)

@@ -327,7 +327,7 @@ config wireguard_MullvadWG
 ## Security Considerations
 
 - **Private Key Protection**: Your Mullvad private key is never exposed or modified by this app
-- **ACL Restrictions**: The app uses minimal permissions (UCI access for network/mullvad configs only)
+- **ACL Restrictions**: The app uses minimal permissions (UCI access to the `mullvad` config only). The network config, which contains your WireGuard private key, is not readable through this app's permissions
 - **Input Validation**: All scripts validate inputs to prevent command injection
 - **HTTPS Only**: Always access LuCI over HTTPS in production environments
 - **API Security**: Server list is fetched over HTTPS from Mullvad's official API
@@ -402,7 +402,7 @@ This is a custom application for managing Mullvad WireGuard configurations on Op
   - Fix possibly updating the wrong peer when interface names share a prefix
   - Fix outdated connections being shown as connected
   - Fix cache settings not being saved
-  - Fix read-only LuCI users being able to switch servers
+  - Fix read-only LuCI users being able to switch servers and read the WireGuard private key
   - Fix the server list being downloaded on every page load
   - Remove the server list cache in `/etc/config/mullvad`, which never worked
   - Packages for OpenWrt 24.10 (`.ipk`) and 25.12 (`.apk`)

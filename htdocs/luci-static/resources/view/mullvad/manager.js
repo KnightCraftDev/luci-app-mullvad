@@ -25,11 +25,10 @@ return view.extend({
 		var self = this;
 		return Promise.all([
 			uci.load('mullvad'),
-			uci.load('network'),
 			this.getStatus()
 		]).then(function(results) {
 			return self.getServerList().then(function(servers) {
-				return [results[0], results[1], results[2], servers];
+				return [results[1], servers];
 			});
 		});
 	},
@@ -141,8 +140,8 @@ return view.extend({
 
 	render: function(loadData) {
 		var m, s, o;
-		var status = loadData[2];
-		var serverData = loadData[3];
+		var status = loadData[0];
+		var serverData = loadData[1];
 		var servers = this.parseWireGuardServers(serverData);
 		var self = this;
 
@@ -181,15 +180,9 @@ return view.extend({
 		s.anonymous = true;
 		s.addremove = false;
 
-		// Get current server from UCI
-		var currentHostname = 'None';
-		var peers = status.interface ? uci.sections('network', 'wireguard_' + status.interface) : [];
-		if (peers.length)
-			currentHostname = peers[0].description || 'Unknown';
-
 		// Add current server display
 		o = s.option(form.DummyValue, '_current', _('Current Server'));
-		o.default = currentHostname;
+		o.default = status.current_server || _('Not configured');
 		o.readonly = true;
 
 		// Single flat server selection dropdown

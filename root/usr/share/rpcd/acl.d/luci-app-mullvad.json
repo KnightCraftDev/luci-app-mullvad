@@ -3,7 +3,7 @@
 		"description": "Grant access to Mullvad WireGuard Manager",
 		"read": {
 			"cgi-io": [ "exec" ],
-			"uci": [ "network", "mullvad" ],
+			"uci": [ "mullvad" ],
 			"file": {
 				"/usr/bin/mullvad-fetch-servers.sh": [ "exec" ],
 				"/usr/bin/mullvad-get-status.sh": [ "exec" ]
@@ -14,7 +14,7 @@
 			"ubus": {
 				"uci": [ "commit" ]
 			},
-			"uci": [ "network", "mullvad" ],
+			"uci": [ "mullvad" ],
 			"file": {
 				"/usr/bin/mullvad-apply-server.sh": [ "exec" ],
 				"/sbin/ifdown": [ "exec" ],
