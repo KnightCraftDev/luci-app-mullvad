@@ -18,6 +18,14 @@ find_peer_section() {
         '$2 == type { sub(/^network\./, "", $1); print $1; exit }'
 }
 
+# Print the names of all WireGuard interfaces that have a peer, one per line
+list_interfaces() {
+    local iface
+    for iface in $(uci -q show network | sed -n "s/^network\.\([^.]*\)\.proto='wireguard'$/\1/p"); do
+        [ -n "$(find_peer_section "$iface")" ] && echo "$iface"
+    done
+}
+
 # Set WG_INTERFACE to the configured or auto-detected interface.
 # On failure, return 1 and set WG_ERROR.
 resolve_interface() {
@@ -34,11 +42,9 @@ resolve_interface() {
         fi
     fi
 
-    local iface found=""
-    for iface in $(uci -q show network | sed -n "s/^network\.\([^.]*\)\.proto='wireguard'$/\1/p"); do
-        [ -n "$(find_peer_section "$iface")" ] && found="$found $iface"
-    done
-    found="${found# }"
+    local found
+    found=$(list_interfaces | tr '\n' ' ')
+    found="${found% }"
 
     case "$found" in
         "")
@@ -49,7 +55,7 @@ resolve_interface() {
         *" "*)
             # Do not guess, switching servers overwrites the peer
             WG_INTERFACE=""
-            WG_ERROR="Several WireGuard interfaces found ($found), set mullvad.config.wireguard_interface"
+            WG_ERROR="Several WireGuard interfaces found ($found), please select one"
             return 1
             ;;
     esac

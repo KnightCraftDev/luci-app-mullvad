@@ -145,6 +145,10 @@ return view.extend({
 		var servers = this.parseWireGuardServers(serverData);
 		var self = this;
 
+		// Preselect the configured or auto-detected interface, if it can be used
+		var interfaces = status.interfaces || [];
+		var selectedInterface = interfaces.some(function(iface) { return iface.name === status.interface; }) ? status.interface : '';
+
 		// Store server data for later use
 		this.currentServerData = servers;
 		this.wgInterface = status.interface;
@@ -156,6 +160,7 @@ return view.extend({
 				'server': ''
 			},
 			'__settings__': {
+				'wireguard_interface': selectedInterface,
 				'cache_enabled': uci.get('mullvad', 'config', 'cache_enabled') || '1',
 				'cache_ttl': uci.get('mullvad', 'config', 'cache_ttl') || '86400'
 			}
@@ -179,11 +184,6 @@ return view.extend({
 		s = m.section(form.NamedSection, '__server__', '__server__', _('Server Selection'));
 		s.anonymous = true;
 		s.addremove = false;
-
-		// Add current server display
-		o = s.option(form.DummyValue, '_current', _('Current Server'));
-		o.default = status.current_server || _('Not configured');
-		o.readonly = true;
 
 		// Single flat server selection dropdown
 		o = s.option(form.ListValue, 'server', _('Select New Server'),
@@ -215,6 +215,30 @@ return view.extend({
 		s = m.section(form.NamedSection, '__settings__', '__settings__', _('Settings'));
 		s.anonymous = true;
 		s.addremove = false;
+
+		o = s.option(form.ListValue, 'wireguard_interface', _('WireGuard Interface'),
+			_('The interface used for Mullvad. Switching servers overwrites the peer of this interface.'));
+		if (!interfaces.length) {
+			o.value('', _('No WireGuard interface found'));
+			o.readonly = true;
+		}
+		else if (interfaces.length > 1 || !selectedInterface) {
+			o.value('', _('-- Select Interface --'));
+		}
+		interfaces.forEach(function(iface) {
+			o.value(iface.name, iface.server ? iface.name + ' (' + iface.server + ')' : iface.name);
+		});
+		o.write = function(section_id, value) {
+			m.data.set('json', section_id, 'wireguard_interface', value);
+			uci.set('mullvad', 'config', 'wireguard_interface', value);
+		};
+		// Nothing selected: clear a previous selection, but keep the name of a missing interface
+		o.remove = function(section_id) {
+			m.data.unset('json', section_id, 'wireguard_interface');
+			var current = uci.get('mullvad', 'config', 'wireguard_interface');
+			if (interfaces.some(function(iface) { return iface.name === current; }))
+				uci.set('mullvad', 'config', 'wireguard_interface', '');
+		};
 
 		o = s.option(form.Flag, 'cache_enabled', _('Enable Server List Caching'),
 			_('Cache the server list locally to reduce API calls and improve loading speed'));
@@ -319,6 +343,9 @@ return view.extend({
 			if (enabled === '1')
 				uci.set('mullvad', 'config', 'cache_ttl', m.data.get('json', '__settings__', 'cache_ttl') || '86400');
 
+			// Update the initial values, parse() ignores fields that are equal to them
+			return m.load();
+		}).then(function() {
 			return uci.save();
 		}).then(function() {
 			return callUciCommit('mullvad');
@@ -332,10 +359,16 @@ return view.extend({
 		button.disabled = true;
 
 		return this.saveSettings(m).then(function() {
+			// The selected interface may have changed
+			return self.refreshStatus();
+		}).then(function(status) {
 			var server = m.data.get('json', '__server__', 'server');
 
-			if (server)
+			if (server) {
+				if (!(status.interfaces || []).some(function(iface) { return iface.name === status.interface; }))
+					throw new Error(status.error || _('No WireGuard interface selected'));
 				return self.confirmAndApplyServer(JSON.parse(server), button);
+			}
 
 			// No server selected, just save settings
 			button.classList.remove('spinning');
@@ -428,6 +461,7 @@ return view.extend({
 				statusDiv.innerHTML = '';
 				statusDiv.appendChild(self.renderStatus(status));
 			}
+			return status;
 		});
 	},
 

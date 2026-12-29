@@ -7,12 +7,27 @@
 CURRENT_HOST="N/A"
 CURRENT_DESC="Not configured"
 
+# Print all selectable interfaces with their current server as JSON array
+interfaces_json() {
+    local iface peer server sep=""
+    printf '['
+    for iface in $(list_interfaces); do
+        peer=$(find_peer_section "$iface")
+        server=$(uci -q get "network.${peer}.description")
+        [ -n "$server" ] || server=$(uci -q get "network.${peer}.endpoint_host")
+        printf '%s{"name": "%s", "server": "%s"}' "$sep" "$iface" "$(escape_json "$server")"
+        sep=", "
+    done
+    printf ']'
+}
+
 # Print a "not connected" status with an error message and exit
 fail() {
     cat <<EOF
 {
     "connected": false,
     "interface": "$(escape_json "$WG_INTERFACE")",
+    "interfaces": $(interfaces_json),
     "error": "$(escape_json "$1")",
     "endpoint": "N/A",
     "current_host": "$(escape_json "$CURRENT_HOST")",
@@ -79,7 +94,8 @@ TRANSFER_TX=$(escape_json "$TRANSFER_TX")
 cat <<EOF
 {
     "connected": $CONNECTED,
-    "interface": "$WG_INTERFACE",
+    "interface": "$(escape_json "$WG_INTERFACE")",
+    "interfaces": $(interfaces_json),
     "endpoint": "$ENDPOINT",
     "current_host": "$CURRENT_HOST",
     "current_server": "$CURRENT_DESC",

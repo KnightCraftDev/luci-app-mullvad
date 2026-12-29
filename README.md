@@ -174,7 +174,7 @@ ls -la /www/luci-static/resources/view/mullvad/manager.js
 #### Cache Settings
 - **Enable Caching**: Keep the server list in `/tmp` to reduce API calls (lost on reboot)
 - **Cache TTL**: Set how long cached data remains valid (default: 24 hours)
-- **WireGuard Interface**: Which interface to manage (auto-detected, or set via UCI, see below)
+- **WireGuard Interface**: Which interface to manage (a single interface is preselected; if there are several, select one here)
 
 ## Configuration for Different Interface Names
 
@@ -187,7 +187,7 @@ The app will automatically detect your WireGuard interface by:
 2. Checking for an associated peer section following the pattern `wireguard_<InterfaceName>`
 3. Saving the detected interface name to `/etc/config/mullvad` on the first server switch
 
-If you have several WireGuard interfaces with peers, the app does not guess, because switching servers overwrites the peer. Set the interface manually in that case.
+If you have several WireGuard interfaces with peers, the app does not guess, because switching servers overwrites the peer. Select the interface under **Settings → WireGuard Interface** and click **Save & Apply** in that case.
 
 ### Manual Configuration
 
@@ -199,7 +199,7 @@ If auto-detection doesn't work or you want to specify a different interface:
    uci show network | grep "proto='wireguard'"  # Shows UCI config
    ```
 
-2. **Set the interface name manually:**
+2. **Set the interface name** (or select it in the UI):
    ```bash
    uci set mullvad.config.wireguard_interface='YOUR_INTERFACE_NAME'
    uci commit mullvad
@@ -414,6 +414,7 @@ This is a custom application for managing Mullvad WireGuard configurations on Op
 
 - **1.0.2**
   - Fix interface auto-detection, which never ran because of a preset interface name
+  - Add a selection for the WireGuard interface
   - Fix possibly updating the wrong peer when interface names share a prefix
   - Fix outdated connections being shown as connected
   - Fix cache settings not being saved

@@ -36,7 +36,7 @@ The application follows the standard OpenWrt/LuCI package structure:
 **Auto-detection Pattern**: The app automatically detects the WireGuard interface name if none is configured, by:
 1. Searching for interfaces with `proto=wireguard` in `/etc/config/network`
 2. Validating the interface has an associated peer section (`wireguard_<InterfaceName>`)
-3. Using it only if there is exactly one match; otherwise the scripts report an error, because guessing could overwrite the wrong peer
+3. Using it only if there is exactly one match; otherwise the scripts report an error, because guessing could overwrite the wrong peer. The status contains all candidates in `interfaces`, and the view offers a selection
 4. Saving the detected name to `/etc/config/mullvad` when a server is applied
 
 The old shipped default `MullvadWG` counts as not configured if no such interface exists. This logic is implemented in `root/usr/lib/mullvad/common.sh` (`resolve_interface()`), which the scripts source.
