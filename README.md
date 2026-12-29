@@ -291,6 +291,21 @@ config wireguard_MullvadWG
     option endpoint_port '51820'
 ```
 
+## OpenWrt Updates
+
+A firmware update removes this app like any other additionally installed package. With "Keep settings" enabled, `/etc/config/mullvad` and your WireGuard configuration are kept.
+
+**Your VPN tunnel may be down after the update**: default OpenWrt images do not include WireGuard, so the tunnel does not start until it is installed again. To avoid traffic leaving through your normal connection in the meantime, do not allow forwarding from `lan` to `wan` in the firewall, only to the VPN zone.
+
+1. Download a backup in LuCI (**System → Backup / Flash Firmware**)
+2. If you build your image with the Firmware Selector or Attended Sysupgrade, add these packages: `luci-proto-wireguard wireguard-tools curl jsonfilter`. This app is not in the official repositories and cannot be included there.
+3. Install the update with "Keep settings" enabled
+4. Install this app again, see [Quick Installation](#quick-installation)
+
+When updating from OpenWrt 24.10 to 25.12, use the `.apk` instead of the `.ipk` package. The install script selects the right one.
+
+New versions of this app are not installed by `apk upgrade` or `opkg upgrade`. Run the install script again to update.
+
 ## Troubleshooting
 
 ### Server list won't load
