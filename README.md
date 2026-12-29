@@ -8,25 +8,36 @@ A LuCI web application for OpenWrt that provides a user-friendly interface to ma
 
 ### Download Pre-built Package
 
-**[Download the latest release](https://github.com/linakis/luci-app-mullvad/releases/latest)** - Ready-to-install IPK package for all OpenWrt routers.
+**[Download the latest release](https://github.com/KnightCraftDev/luci-app-mullvad/releases/latest)** and pick the package for your OpenWrt version:
+
+| OpenWrt | Package manager | File |
+|---|---|---|
+| 25.12 and newer | `apk` | `luci-app-mullvad-<version>-r1.apk` |
+| 24.10 | `opkg` | `luci-app-mullvad_<version>-r1_all.ipk` |
 
 ### Quick Installation
 
-Install dependencies and the package on your router:
+The install script detects the package manager and installs the matching package including its dependencies:
 
 ```bash
-# Install dependencies
-opkg update
-opkg install luci-base luci-proto-wireguard wireguard-tools curl jsonfilter
-
-# Download and install the package
-cd /tmp
-wget https://github.com/linakis/luci-app-mullvad/releases/latest/download/luci-app-mullvad_1.0.0_all.ipk
-opkg install luci-app-mullvad_1.0.0_all.ipk
-
-# Restart services
-/etc/init.d/rpcd restart && /etc/init.d/uhttpd restart
+wget -O - https://raw.githubusercontent.com/KnightCraftDev/luci-app-mullvad/main/install.sh | sh
 ```
+
+### Installing the Package Yourself
+
+Copy the downloaded file to `/tmp` on your router, then run:
+
+```bash
+# OpenWrt 25.12 and newer
+apk update
+apk add --allow-untrusted /tmp/luci-app-mullvad-1.0.2-r1.apk
+
+# OpenWrt 24.10
+opkg update
+opkg install /tmp/luci-app-mullvad_1.0.2-r1_all.ipk
+```
+
+`--allow-untrusted` is required because the package is not signed with an OpenWrt key.
 
 Then access the application at **Services → Mullvad WireGuard** in your router's LuCI interface.
 
@@ -291,7 +302,7 @@ config wireguard_MullvadWG
 
 ### Server list won't load
 1. Check internet connectivity: `ping api.mullvad.net`
-2. Verify curl is installed: `opkg list-installed | grep curl`
+2. Verify curl is installed: `curl --version`
 3. Manually test API: `/usr/bin/mullvad-fetch-servers.sh`
 4. Check logs: `logread | grep mullvad`
 
@@ -390,6 +401,12 @@ This is a custom application for managing Mullvad WireGuard configurations on Op
 
 ## Version History
 
+- **1.0.2**
+  - Packages for OpenWrt 24.10 (`.ipk`) and 25.12 (`.apk`)
+  - Fix scripts not being executable after package installation
+  - Fix "Not supported" error when loading the server list
+  - Report backend errors in the UI instead of claiming success
+  - Keep `/etc/config/mullvad` on package upgrades
 - **1.0.0** - Initial release
   - Server selection and switching
   - Connection status monitoring

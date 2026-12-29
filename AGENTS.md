@@ -59,11 +59,11 @@ This logic is implemented in `mullvad-apply-server.sh` (`auto_detect_interface()
 
 ## Building and Testing
 
-### Building IPK Package
+### Building Packages
 
 **IMPORTANT**: The OpenWrt SDK can only be built on Linux. The SDK contains Linux-specific binaries and requires GNU tools. Building on macOS or Windows will fail with "cannot execute binary file" errors.
 
-The GitHub Actions workflow (`.github/workflows/build-ipk.yml`) builds the package on Ubuntu and publishes releases automatically on tag push.
+The GitHub Actions workflow (`.github/workflows/build-ipk.yml`) builds an `.ipk` (OpenWrt 24.10, opkg) and an `.apk` (OpenWrt 25.12, apk) on Ubuntu and publishes releases automatically on tag push.
 
 **Package Structure**:
 - The workflow places the package in `package/luci-app-mullvad/` directory
@@ -74,9 +74,7 @@ The GitHub Actions workflow (`.github/workflows/build-ipk.yml`) builds the packa
 - Push a tag matching `v*` pattern (e.g., `v1.0.1`)
 - Or manually trigger via GitHub Actions UI using workflow_dispatch
 
-The SDK URL and filename are hardcoded in the workflow. If updating OpenWrt version:
-- Change `SDK_URL` environment variable
-- Update the exact filename in `tar -xf` and `mv` commands (no wildcards)
+The SDK versions are defined in the build matrix of the workflow. To update one, change `openwrt`, `sdk` and `sha256` (both from the `sha256sums` file next to the SDK download).
 
 ### Manual Installation (Development)
 
@@ -136,7 +134,7 @@ uci show mullvad
 - `root/usr/bin/mullvad-fetch-servers.sh`: API client for Mullvad relay list
 - `root/usr/bin/mullvad-apply-server.sh`: UCI network configuration updater
 - `root/usr/bin/mullvad-get-status.sh`: WireGuard status parser
-- `.github/workflows/build-ipk.yml`: CI/CD for building IPK packages
+- `.github/workflows/build-ipk.yml`: CI/CD for building the `.ipk` and `.apk` packages
 
 ## API Integration
 
@@ -182,24 +180,24 @@ The peer section name pattern is `wireguard_<InterfaceName>` where `<InterfaceNa
 
 3. **Missing .config File**: The SDK requires a `.config` file before building. Always run `make defconfig` before compiling packages. Without this, the build will try to run `menuconfig` and fail with "Error opening terminal: unknown." in CI environments.
 
-4. **GitHub Actions SDK URL**: The workflow uses explicit filenames for tar extraction and mv commands. Wildcards fail in the CI environment. If changing OpenWrt versions, update all instances of the SDK filename.
+4. **GitHub Actions SDK**: The SDK filename contains the GCC version, so it changes between OpenWrt releases. Always copy it together with its checksum from `sha256sums`.
 
 5. **Interface Name Assumptions**: Never hardcode `MullvadWG` - always use the configured/detected interface name from `mullvad.config.wireguard_interface`.
 
 6. **UCI Caching Limits**: UCI has size limits for option values. The JSON is compressed (whitespace removed) before storing in UCI cache.
 
-7. **Shell Script Permissions**: All shell scripts must be executable (`chmod +x`). ACL and menu JSON files must NOT be executable (644).
+7. **Shell Script Permissions**: All shell scripts must be executable in git (`git update-index --chmod=+x`), because the package keeps the file modes. The workflow checks this. ACL and menu JSON files must NOT be executable (644).
 
 8. **Service Restart Order**: Always restart `rpcd` before `uhttpd` when updating ACL or menu files.
 
 ## Release Process
 
 1. **Update version**: Update `PKG_VERSION` in `Makefile`
-2. **Update README**: Update download URLs if version changed
+2. **Update version references**: `VERSION` in `install.sh`, file names and version history in `README.md`
 3. **Commit changes**: Create a clean commit with the changes
 4. **Tag release**: Create an annotated tag (e.g., `git tag -a v1.0.1 -m "Release v1.0.1"`)
 5. **Push tag**: Push the tag to GitHub (`git push origin v1.0.1`)
-6. **Automatic build**: GitHub Actions will automatically build and create a release with the IPK attached
+6. **Automatic build**: GitHub Actions will automatically build and create a release with both packages attached
 
 ## Commit Message Guidelines
 
