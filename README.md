@@ -314,6 +314,7 @@ config wireguard_MullvadWG
 2. Check recent handshake: `wg show MullvadWG latest-handshakes`
 3. Test network connectivity: `ping -I MullvadWG 1.1.1.1`
 4. Verify firewall rules allow WireGuard traffic
+5. If this only happens while the tunnel is idle, set "Persistent Keep Alive" to `25` in the peer settings
 
 ### LuCI menu doesn't show the app
 1. Restart LuCI: `/etc/init.d/uhttpd restart`
@@ -403,6 +404,7 @@ This is a custom application for managing Mullvad WireGuard configurations on Op
 - **1.0.2**
   - Fix interface auto-detection, which never ran because of a preset interface name
   - Fix possibly updating the wrong peer when interface names share a prefix
+  - Fix outdated connections being shown as connected
   - Packages for OpenWrt 24.10 (`.ipk`) and 25.12 (`.apk`)
   - Fix scripts not being executable after package installation
   - Fix "Not supported" error when loading the server list

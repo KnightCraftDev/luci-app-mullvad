@@ -55,21 +55,15 @@ TRANSFER_TX=$(echo "$WG_STATUS" | grep "transfer:" | awk '{print $5, $6}' | head
 [ -z "$TRANSFER_RX" ] && TRANSFER_RX="0 B"
 [ -z "$TRANSFER_TX" ] && TRANSFER_TX="0 B"
 
-# Determine connection status based on handshake
+# WireGuard renews the handshake every 2 minutes while there is traffic and
+# drops the session after 3 minutes. An idle tunnel without persistent keepalive
+# therefore counts as disconnected, too.
+# The timestamp is 0 if there was no handshake yet.
 CONNECTED="false"
-if [ "$LATEST_HANDSHAKE" != "Never" ]; then
-    # Check if handshake contains "second" or "minute" (recent connection)
-    # WireGuard shows: "X seconds ago", "X minutes ago", or timestamp
-    if echo "$LATEST_HANDSHAKE" | grep -qE "second|minute"; then
-        CONNECTED="true"
-    # Also check for "1 hour" through "2 hours" as still connected
-    elif echo "$LATEST_HANDSHAKE" | grep -qE "1 hour|hours ago" | grep -qE "^(1|2) hour"; then
-        # Extract hour number
-        HOURS=$(echo "$LATEST_HANDSHAKE" | grep -oE "^[0-9]+" | head -1)
-        if [ -n "$HOURS" ] && [ "$HOURS" -le 2 ]; then
-            CONNECTED="true"
-        fi
-    fi
+HANDSHAKE_TIME=$(wg show "$WG_INTERFACE" latest-handshakes 2>/dev/null | awk 'NR == 1 { print $2 }')
+HANDSHAKE_AGE=$(($(date +%s) - ${HANDSHAKE_TIME:-0}))
+if [ "$HANDSHAKE_AGE" -ge 0 ] && [ "$HANDSHAKE_AGE" -le 180 ]; then
+    CONNECTED="true"
 fi
 
 # Escape special characters for JSON
