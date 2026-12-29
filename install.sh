@@ -1,7 +1,7 @@
 #!/bin/sh
 # LuCI Mullvad WireGuard Manager - Installation Script
 # Installs the release package with apk (OpenWrt 25.12+) or opkg (24.10 and older)
-# Usage: wget -O - https://raw.githubusercontent.com/KnightCraftDev/luci-app-mullvad/main/install.sh | sh
+# Usage: wget -O - https://raw.githubusercontent.com/KnightCraftDev/luci-app-mullvad/release/install.sh | sh
 
 set -e
 

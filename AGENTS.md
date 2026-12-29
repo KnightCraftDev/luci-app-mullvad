@@ -185,12 +185,18 @@ The peer section name pattern is `wireguard_<InterfaceName>` where `<InterfaceNa
 
 8. **Service Restart Order**: Always restart `rpcd` before `uhttpd` when updating ACL or menu files.
 
+## Branches
+
+- `release`: default branch of this fork; releases are tagged here
+- `stage`: collects finished work before it goes to `release`. Create `fix/*` and feature branches from `stage`
+- `main`: mirror of `linakis/luci-app-mullvad`. Never commit to it, only fast-forward it to `upstream/main` and merge it into `stage`
+
 ## Release Process
 
 1. **Update version**: Update `PKG_VERSION` in `Makefile`
 2. **Update version references**: `VERSION` in `install.sh`, file names and version history in `README.md`
 3. **Commit changes**: Create a clean commit with the changes
-4. **Tag release**: Create an annotated tag (e.g., `git tag -a v1.0.1 -m "Release v1.0.1"`)
+4. **Tag release**: Merge `stage` into `release`, then create an annotated tag (e.g., `git tag -a v1.0.1 -m "Release v1.0.1"`)
 5. **Push tag**: Push the tag to GitHub (`git push origin v1.0.1`)
 6. **Automatic build**: GitHub Actions will automatically build and create a release with both packages attached
 

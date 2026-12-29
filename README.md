@@ -20,7 +20,7 @@ A LuCI web application for OpenWrt that provides a user-friendly interface to ma
 The install script detects the package manager and installs the matching package including its dependencies:
 
 ```bash
-wget -O - https://raw.githubusercontent.com/KnightCraftDev/luci-app-mullvad/main/install.sh | sh
+wget -O - https://raw.githubusercontent.com/KnightCraftDev/luci-app-mullvad/release/install.sh | sh
 ```
 
 ### Installing the Package Yourself
