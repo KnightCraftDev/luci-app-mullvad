@@ -43,41 +43,11 @@ return view.extend({
 			});
 	},
 
+	// Get the (possibly cached) server list, falls back to an empty list on failure
 	getServerList: function() {
-		var self = this;
-		var cacheEnabled = uci.get('mullvad', 'config', 'cache_enabled');
-		var lastFetch = parseInt(uci.get('mullvad', 'config', 'last_fetch') || '0');
-		var cacheTTL = parseInt(uci.get('mullvad', 'config', 'cache_ttl') || '86400');
-		var now = Math.floor(Date.now() / 1000);
-
-		// Check if cache is valid
-		if (cacheEnabled === '1' && lastFetch > 0 && (now - lastFetch) < cacheTTL) {
-			// Try to use cached data
-			var cached = uci.get('mullvad', 'servers', 'data');
-			if (cached && cached !== '') {
-				try {
-					return Promise.resolve(JSON.parse(cached));
-				} catch(e) {
-					// Cache is corrupted, fetch fresh
-					return self.fetchServers();
-				}
-			}
-		}
-
-		// Check if temp cache exists
-		return fs.stat('/tmp/mullvad_servers.json').then(function(stat) {
-			// Temp cache exists, check if it's recent
-			var fileAge = now - stat.mtime;
-			if (fileAge < cacheTTL) {
-				return fs.read('/tmp/mullvad_servers.json').then(function(data) {
-					return JSON.parse(data);
-				});
-			}
-			// Temp cache too old, fetch fresh
-			return self.fetchServers();
-		}).catch(function() {
-			// No temp cache, fetch fresh
-			return self.fetchServers();
+		return this.fetchServers(false).catch(function(err) {
+			ui.addNotification(null, E('p', _('Failed to fetch server list: ') + err.message), 'error');
+			return { wireguard: {}, locations: {} };
 		});
 	},
 
@@ -106,22 +76,15 @@ return view.extend({
 		});
 	},
 
-	// Download the server list, rejects on failure
-	downloadServers: function() {
+	// Get the server list from the backend, rejects on failure.
+	// The backend handles caching, "force" always downloads a new list.
+	fetchServers: function(force) {
 		ui.showModal(_('Fetching Server List'), [
-			E('p', { 'class': 'spinning' }, _('Downloading latest Mullvad server list...'))
+			E('p', { 'class': 'spinning' }, _('Loading Mullvad server list...'))
 		]);
 
-		return this.execJSON('/usr/bin/mullvad-fetch-servers.sh', []).finally(function() {
+		return this.execJSON('/usr/bin/mullvad-fetch-servers.sh', force ? ['--force'] : []).finally(function() {
 			ui.hideModal();
-		});
-	},
-
-	// Download the server list, falls back to an empty list on failure
-	fetchServers: function() {
-		return this.downloadServers().catch(function(err) {
-			ui.addNotification(null, E('p', _('Failed to fetch server list: ') + err.message), 'error');
-			return { wireguard: {}, locations: {} };
 		});
 	},
 
@@ -345,7 +308,7 @@ return view.extend({
 		ev.target.classList.add('spinning');
 		ev.target.disabled = true;
 
-		return this.downloadServers().then(function() {
+		return this.fetchServers(true).then(function() {
 			ui.addNotification(null, E('p', _('Server list refreshed successfully. Reloading page...')), 'info');
 			setTimeout(function() {
 				window.location.reload();

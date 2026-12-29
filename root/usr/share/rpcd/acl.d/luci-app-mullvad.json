@@ -5,8 +5,6 @@
 			"cgi-io": [ "exec" ],
 			"uci": [ "network", "mullvad" ],
 			"file": {
-				"/tmp/mullvad_servers.json": [ "read" ],
-				"/tmp/mullvad_status.json": [ "read" ],
 				"/usr/bin/mullvad-fetch-servers.sh": [ "exec" ],
 				"/usr/bin/mullvad-apply-server.sh": [ "exec" ],
 				"/usr/bin/mullvad-get-status.sh": [ "exec" ],

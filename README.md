@@ -172,7 +172,7 @@ ls -la /www/luci-static/resources/view/mullvad/manager.js
 ### Configuration Options
 
 #### Cache Settings
-- **Enable Caching**: Store server list locally to reduce API calls
+- **Enable Caching**: Keep the server list in `/tmp` to reduce API calls (lost on reboot)
 - **Cache TTL**: Set how long cached data remains valid (default: 24 hours)
 - **WireGuard Interface**: Which interface to manage (auto-detected, or set via UCI, see below)
 
@@ -224,14 +224,15 @@ uci commit mullvad
 ## Backend Scripts
 
 ### mullvad-fetch-servers.sh
-Fetches the server list from Mullvad's API (`https://api.mullvad.net/app/v1/relays`) and caches it locally.
+Fetches the server list from Mullvad's API (`https://api.mullvad.net/app/v1/relays`) and caches it in `/tmp/mullvad_servers.json`. While the cached list is younger than `cache_ttl`, it is used instead of downloading a new one.
 
 **Usage**:
 ```bash
-/usr/bin/mullvad-fetch-servers.sh
+/usr/bin/mullvad-fetch-servers.sh           # use the cached list if possible
+/usr/bin/mullvad-fetch-servers.sh --force   # always download
 ```
 
-**Output**: `/tmp/mullvad_servers.json`
+**Output**: the server list as JSON on stdout, or `{"error": "..."}`
 
 ### mullvad-apply-server.sh
 Updates the WireGuard peer configuration with a new server's details.
@@ -266,11 +267,6 @@ config settings 'config'
     option cache_ttl '86400'                   # Cache TTL in seconds (24 hours)
     option auto_refresh_enabled '0'            # Reserved for future use
     option wireguard_interface ''              # WireGuard interface name (empty: auto-detect)
-    option last_fetch '0'                      # Timestamp of last API fetch
-
-config cache 'servers'
-    option data ''                             # Cached server list (JSON)
-    option timestamp '0'                       # Cache timestamp
 ```
 
 ### Network Configuration Changes
@@ -300,7 +296,7 @@ config wireguard_MullvadWG
 ### Server list won't load
 1. Check internet connectivity: `ping api.mullvad.net`
 2. Verify curl is installed: `curl --version`
-3. Manually test API: `/usr/bin/mullvad-fetch-servers.sh`
+3. Manually test API: `/usr/bin/mullvad-fetch-servers.sh --force | head -c 300`
 4. Check logs: `logread | grep mullvad`
 
 ### Changes don't apply
@@ -371,8 +367,8 @@ Connection is considered active when:
 ### Data Flow
 
 ```
-Mullvad API → fetch script → /tmp/cache → UCI config → JavaScript UI
-                                                              ↓
+Mullvad API → fetch script (cache in /tmp) → JavaScript UI
+                                                  ↓
 User Selection → apply script → UCI network config → network reload
                                       ↑
                             Auto-detect interface (first run)
@@ -405,6 +401,8 @@ This is a custom application for managing Mullvad WireGuard configurations on Op
   - Fix interface auto-detection, which never ran because of a preset interface name
   - Fix possibly updating the wrong peer when interface names share a prefix
   - Fix outdated connections being shown as connected
+  - Fix the server list being downloaded on every page load
+  - Remove the server list cache in `/etc/config/mullvad`, which never worked
   - Packages for OpenWrt 24.10 (`.ipk`) and 25.12 (`.apk`)
   - Fix scripts not being executable after package installation
   - Fix "Not supported" error when loading the server list

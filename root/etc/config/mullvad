@@ -5,8 +5,3 @@ config settings 'config'
 	option auto_refresh_enabled '0'
 	option auto_refresh_interval '604800'
 	option wireguard_interface ''
-	option last_fetch '0'
-
-config cache 'servers'
-	option data ''
-	option timestamp '0'

@@ -1,13 +1,14 @@
 #!/bin/sh
 # Mullvad Server List Fetcher
-# Fetches the relay list from the Mullvad API, caches it and prints it to stdout.
+# Prints the relay list from the Mullvad API to stdout. The list is cached in
+# /tmp and only downloaded again if it is older than cache_ttl.
+# Usage: mullvad-fetch-servers.sh [--force]   (--force: ignore the cached list)
 #
 # cgi-exec discards exit codes, so failures are also reported on stdout as
 # {"error": "..."}. Log messages go to stderr.
 
 API_URL="https://api.mullvad.net/app/v1/relays"
 CACHE_FILE="/tmp/mullvad_servers.json"
-UCI_CONFIG="mullvad"
 TMP_FILE="${CACHE_FILE}.$$"
 
 trap 'rm -f "$TMP_FILE"' EXIT
@@ -18,6 +19,21 @@ fail() {
     exit 1
 }
 
+CACHE_ENABLED=$(uci -q get mullvad.config.cache_enabled)
+CACHE_TTL=$(uci -q get mullvad.config.cache_ttl)
+case "$CACHE_TTL" in
+    ""|*[!0-9]*) CACHE_TTL=86400 ;;
+esac
+
+if [ "$CACHE_ENABLED" != "0" ] && [ "$1" != "--force" ] && [ -s "$CACHE_FILE" ]; then
+    CACHE_AGE=$(($(date +%s) - $(date -r "$CACHE_FILE" +%s)))
+    if [ "$CACHE_AGE" -ge 0 ] && [ "$CACHE_AGE" -lt "$CACHE_TTL" ]; then
+        echo "Using cached server list ($CACHE_AGE seconds old)" >&2
+        cat "$CACHE_FILE"
+        exit 0
+    fi
+fi
+
 echo "Fetching server list from Mullvad API..." >&2
 curl -sf --max-time 30 -o "$TMP_FILE" "$API_URL"
 CURL_EXIT=$?
@@ -27,21 +43,10 @@ CURL_EXIT=$?
 FIRST_RELAY=$(jsonfilter -i "$TMP_FILE" -e '@.wireguard.relays[0].hostname' 2>/dev/null)
 [ -n "$FIRST_RELAY" ] || fail "Invalid response from Mullvad API"
 
-mv "$TMP_FILE" "$CACHE_FILE" || fail "Could not write $CACHE_FILE"
-echo "Server list saved to $CACHE_FILE" >&2
-
-# Update UCI cache if enabled
-if [ "$(uci -q get ${UCI_CONFIG}.config.cache_enabled)" = "1" ]; then
-    # Store compressed JSON in UCI (single line, no extra whitespace)
-    COMPRESSED=$(tr -d '\n' < "$CACHE_FILE" | tr -s ' ')
-    if uci -q set ${UCI_CONFIG}.servers.data="$COMPRESSED" 2>/dev/null; then
-        NOW=$(date +%s)
-        uci -q set ${UCI_CONFIG}.servers.timestamp="$NOW"
-        uci -q set ${UCI_CONFIG}.config.last_fetch="$NOW"
-        uci -q commit ${UCI_CONFIG}
-    else
-        echo "WARNING: Failed to update UCI cache (continuing anyway)" >&2
-    fi
-fi >/dev/null
-
-cat "$CACHE_FILE"
+if [ "$CACHE_ENABLED" = "0" ]; then
+    rm -f "$CACHE_FILE"
+    cat "$TMP_FILE"
+else
+    mv "$TMP_FILE" "$CACHE_FILE" || fail "Could not write $CACHE_FILE"
+    cat "$CACHE_FILE"
+fi

@@ -41,9 +41,7 @@ The application follows the standard OpenWrt/LuCI package structure:
 
 The old shipped default `MullvadWG` counts as not configured if no such interface exists. This logic is implemented in `root/usr/lib/mullvad/common.sh` (`resolve_interface()`), which the scripts source.
 
-**Two-tier Caching**: Server list is cached at two levels:
-1. Temporary file cache: `/tmp/mullvad_servers.json` (checked first, TTL-based)
-2. UCI cache: `mullvad.servers.data` (persists across reboots, optional)
+**Caching**: `mullvad-fetch-servers.sh` keeps the server list in `/tmp/mullvad_servers.json` and reuses it while it is younger than `cache_ttl`. `--force` (button "Refresh Server List") and `cache_enabled=0` always download. The frontend has no cache logic of its own.
 
 **Safe Configuration Changes**: The app stages UCI changes without immediately reloading the network. LuCI's save/apply mechanism handles the actual network reload, preventing partial configuration states.
 
@@ -103,8 +101,7 @@ uci commit mullvad
 
 ```bash
 # Test server fetch
-/usr/bin/mullvad-fetch-servers.sh
-cat /tmp/mullvad_servers.json | head
+/usr/bin/mullvad-fetch-servers.sh --force | head -c 300
 
 # Test status retrieval
 /usr/bin/mullvad-get-status.sh
@@ -152,11 +149,6 @@ config settings 'config'
     option cache_enabled '1'                   # Enable/disable local caching
     option cache_ttl '86400'                   # Cache TTL in seconds (default: 24h)
     option wireguard_interface ''              # WireGuard interface name (empty: auto-detect)
-    option last_fetch '0'                      # Timestamp of last API fetch
-
-config cache 'servers'
-    option data ''                             # Cached server list (compressed JSON)
-    option timestamp '0'                       # Cache timestamp
 ```
 
 ## Network Configuration Updates
@@ -185,7 +177,7 @@ The peer section name pattern is `wireguard_<InterfaceName>` where `<InterfaceNa
 
 5. **Interface Name Assumptions**: Never hardcode `MullvadWG` - always use the configured/detected interface name from `mullvad.config.wireguard_interface`.
 
-6. **UCI Caching Limits**: UCI has size limits for option values. The JSON is compressed (whitespace removed) before storing in UCI cache.
+6. **No Large Data in UCI**: Do not store the server list in UCI. A single command line argument is limited to 128 KB, and writes to `/etc/config` wear out the flash.
 
 7. **Shell Script Permissions**: All shell scripts must be executable in git (`git update-index --chmod=+x`), because the package keeps the file modes. The workflow checks this. ACL and menu JSON files must NOT be executable (644).
 
