@@ -43,7 +43,8 @@ Then access the application at **Services → Mullvad WireGuard** in your router
 
 ## Features
 
-- **Server Selection**: Browse and select from all available Mullvad WireGuard servers
+- **Server Selection**: Browse and select from all available Mullvad WireGuard servers, filtered by country or city
+- **Languages**: English and German, following the language of LuCI
 - **Connection Status**: Real-time display of connection status, handshake time, and transfer statistics
 - **Server List Caching**: Optional local caching with configurable TTL to reduce API calls
 - **Manual Refresh**: Update server list on-demand from Mullvad's API
@@ -431,6 +432,8 @@ This is a custom application for managing Mullvad WireGuard configurations on Op
 
 - **1.0.2**
   - Fix interface auto-detection, which never ran because of a preset interface name
+  - Add a server filter by country or city
+  - Add German translation
   - Add a selection for the WireGuard interface
   - Keep existing peers: add or update the selected server and disable all other peers
   - Fix possibly updating the wrong peer when interface names share a prefix

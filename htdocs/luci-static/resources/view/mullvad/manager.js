@@ -5,6 +5,10 @@
 'require ui';
 'require uci';
 'require rpc';
+'require mullvad.i18n as i18n';
+
+// Use the bundled translations, falls back to those of LuCI
+var _ = i18n.translate;
 
 var callUciCommit = rpc.declare({
 	object: 'uci',
@@ -15,6 +19,11 @@ var callUciCommit = rpc.declare({
 
 // Users with read-only access can view the status but not change anything
 var isReadonlyView = !L.hasViewPermission() || null;
+
+// Lower case without diacritics, so "dusseldorf" also finds "Düsseldorf"
+var normalize = function(text) {
+	return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+};
 
 return view.extend({
 	statusPollTimer: null,
@@ -73,7 +82,7 @@ return view.extend({
 				throw new Error(_('Unexpected output from %s').format(command));
 			}
 			if (data.error)
-				throw new Error(data.error);
+				throw new Error(i18n.translateMessage(data.error));
 			return data;
 		});
 	},
@@ -82,7 +91,7 @@ return view.extend({
 	execInterfaceCommand: function(command, iface) {
 		return fs.exec_direct(command, [iface]).then(function(res) {
 			if (/not found/.test(res || ''))
-				throw new Error(res.trim());
+				throw new Error(i18n.translateMessage(res.trim()));
 		});
 	},
 
@@ -113,16 +122,21 @@ return view.extend({
 
 				servers.push({
 					hostname: relay.hostname,
-					country: location.country || 'Unknown',
+					country: location.country ? i18n.countryName(countryCode, location.country) : _('Unknown'),
 					country_code: countryCode,
-					city: location.city || 'Unknown',
+					city: _(location.city || 'Unknown'),
+					// Filter text, includes the English names
+					location: normalize([
+						location.country, i18n.countryName(countryCode, location.country || ''),
+						location.city, _(location.city || '')
+					].join(' ')),
 					city_code: relay.location || '',
 					public_key: relay.public_key,
 					ipv4: relay.ipv4_addr_in,
 					ipv6: relay.ipv6_addr_in || '',
 					port: '51820',  // Default WireGuard port
 					owned: relay.owned || false,
-					provider: relay.provider || 'Unknown',
+					provider: relay.provider || _('Unknown'),
 					weight: relay.weight || 100
 				});
 			}
@@ -185,28 +199,17 @@ return view.extend({
 		s.anonymous = true;
 		s.addremove = false;
 
-		// Single flat server selection dropdown
-		o = s.option(form.ListValue, 'server', _('Select New Server'),
+		var filterOption = s.option(form.Value, 'filter', _('Filter by Location'),
+			_('Only servers in matching countries or cities are offered below.'));
+		filterOption.placeholder = _('Country or city, e.g. Sweden');
+
+		// Single flat server selection dropdown, sorted by country/city/hostname
+		var serverOption = o = s.option(form.ListValue, 'server', _('Select New Server'),
 			_('Choose a Mullvad WireGuard server. Format: Country - City - Hostname (Provider)'));
 		o.value('', _('-- Select Server --'));
 
-		// Add all servers in a flat list, sorted by country/city/hostname
 		servers.forEach(function(server) {
-			var label = server.country + ' - ' + server.city + ' - ' + server.hostname;
-			if (server.owned) {
-				label += ' (Mullvad Owned)';
-			} else {
-				label += ' (' + server.provider + ')';
-			}
-
-			var value = JSON.stringify({
-				hostname: server.hostname,
-				public_key: server.public_key,
-				ipv4: server.ipv4,
-				port: server.port
-			});
-
-			o.value(value, label);
+			o.value(self.serverValue(server), self.serverLabel(server));
 		});
 		// Optional: settings can be saved without selecting a server
 		o.rmempty = true;
@@ -268,11 +271,59 @@ return view.extend({
 
 			rendered.appendChild(buttonBar);
 
+			var filterInput = filterOption.getUIElement('__server__').node.querySelector('input');
+			var serverSelect = serverOption.getUIElement('__server__').node.querySelector('select');
+			filterInput.addEventListener('input', function() {
+				self.filterServers(servers, filterInput.value, serverSelect);
+			});
+
 			// Start status polling
 			self.startStatusPolling();
 
 			return rendered;
 		});
+	},
+
+	serverValue: function(server) {
+		return JSON.stringify({
+			hostname: server.hostname,
+			public_key: server.public_key,
+			ipv4: server.ipv4,
+			port: server.port
+		});
+	},
+
+	serverLabel: function(server) {
+		return '%s - %s - %s (%s)'.format(server.country, server.city, server.hostname,
+			server.owned ? _('Mullvad Owned') : server.provider);
+	},
+
+	// Offer only servers where each word of the filter is the start of a word in
+	// the country or city, so "uk" does not find "Bukarest"
+	filterServers: function(servers, filter, select) {
+		var self = this;
+		var words = normalize(filter).split(/\s+/).filter(Boolean);
+		var matches = servers.filter(function(server) {
+			return words.every(function(word) { return (' ' + server.location).indexOf(' ' + word) !== -1; });
+		});
+		var selected = select.value;
+
+		var placeholder = _('-- Select Server --');
+		if (!matches.length)
+			placeholder = _('-- No matching server --');
+		else if (words.length)
+			placeholder = _('-- Select Server (%d matching) --').format(matches.length);
+
+		// Browsers do not reliably hide options, so replace them
+		select.replaceChildren(new Option(placeholder, ''));
+		matches.forEach(function(server) {
+			select.add(new Option(self.serverLabel(server), self.serverValue(server)));
+		});
+
+		// Keep the selection if it is still offered
+		select.value = selected;
+		if (select.selectedIndex < 0)
+			select.value = '';
 	},
 
 	renderStatus: function(status) {
@@ -281,7 +332,7 @@ return view.extend({
 
 		return E('div', { 'class': 'table-wrapper' }, [
 			E('h3', {}, _('Current Status')),
-			status.error ? E('p', { 'class': 'alert-message warning' }, status.error) : '',
+			status.error ? E('p', { 'class': 'alert-message warning' }, i18n.translateMessage(status.error)) : '',
 			E('table', { 'class': 'table' }, [
 				E('tr', { 'class': 'tr' }, [
 					E('td', { 'class': 'td left', 'style': 'width: 30%; font-weight: bold' }, _('Connection')),
@@ -298,15 +349,15 @@ return view.extend({
 				]),
 				E('tr', { 'class': 'tr' }, [
 					E('td', { 'class': 'td left', 'style': 'font-weight: bold' }, _('Current Server')),
-					E('td', { 'class': 'td left' }, status.current_server || _('Not configured'))
+					E('td', { 'class': 'td left' }, _(status.current_server || 'Not configured'))
 				]),
 				E('tr', { 'class': 'tr' }, [
 					E('td', { 'class': 'td left', 'style': 'font-weight: bold' }, _('Endpoint')),
-					E('td', { 'class': 'td left' }, status.endpoint || _('N/A'))
+					E('td', { 'class': 'td left' }, _(status.endpoint || 'N/A'))
 				]),
 				E('tr', { 'class': 'tr' }, [
 					E('td', { 'class': 'td left', 'style': 'font-weight: bold' }, _('Latest Handshake')),
-					E('td', { 'class': 'td left' }, status.latest_handshake || _('Never'))
+					E('td', { 'class': 'td left' }, i18n.formatHandshake(status.latest_handshake || 'Never'))
 				]),
 				E('tr', { 'class': 'tr' }, [
 					E('td', { 'class': 'td left', 'style': 'font-weight: bold' }, _('Transfer (RX / TX)')),
@@ -366,7 +417,7 @@ return view.extend({
 
 			if (server) {
 				if (!(status.interfaces || []).some(function(iface) { return iface.name === status.interface; }))
-					throw new Error(status.error || _('No WireGuard interface selected'));
+					throw new Error(status.error ? i18n.translateMessage(status.error) : _('No WireGuard interface selected'));
 				return self.confirmAndApplyServer(JSON.parse(server), button);
 			}
 

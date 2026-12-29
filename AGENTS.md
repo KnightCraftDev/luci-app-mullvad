@@ -47,6 +47,8 @@ The old shipped default `MullvadWG` counts as not configured if no such interfac
 
 **Saving Settings**: `saveSettings()` in the view validates the form with `m.parse()`, reads the values from `m.data` (never from the DOM) and commits only the `mullvad` config via the ubus call `uci commit`. The ACL grants this in the write section.
 
+**Translations**: `htdocs/luci-static/resources/mullvad/i18n.js` contains all translations and picks the language of LuCI (`<html lang>`). The view shadows `_()` with its `translate()`. Script messages stay English; the view translates them with `translateMessage()`. When adding or changing a string in the view or a script message, update the German table as well.
+
 **Status Polling**: Frontend polls status every 30 seconds using `getStatus()` → `mullvad-get-status.sh` → `wg show`.
 
 **Script Execution Method**: The frontend uses `fs.exec_direct()` instead of `fs.exec()` to execute backend shell scripts:
@@ -130,6 +132,7 @@ uci show mullvad
 - `Makefile`: OpenWrt package build definition (follows OpenWrt buildroot conventions)
 - `root/etc/config/mullvad`: UCI configuration template with default values
 - `htdocs/luci-static/resources/view/mullvad/manager.js`: Main UI view (LuCI JS framework)
+- `htdocs/luci-static/resources/mullvad/i18n.js`: German translations of view and script messages
 - `root/usr/bin/mullvad-fetch-servers.sh`: API client for Mullvad relay list
 - `root/usr/bin/mullvad-apply-server.sh`: UCI network configuration updater
 - `root/usr/bin/mullvad-get-status.sh`: WireGuard status parser
