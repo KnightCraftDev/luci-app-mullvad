@@ -43,11 +43,11 @@ EOF
 # Get the configured or auto-detected WireGuard interface
 resolve_interface || fail "$WG_ERROR"
 
-# Find the peer section for this interface
+# Find the active peer of this interface
 PEER_SECTION=$(find_peer_section "$WG_INTERFACE")
 
 # Get current server info from UCI
-if [ -n "$PEER_SECTION" ]; then
+if [ -n "$PEER_SECTION" ] && ! is_peer_disabled "$PEER_SECTION"; then
     CURRENT_HOST=$(uci -q get "network.${PEER_SECTION}.endpoint_host" 2>/dev/null)
     CURRENT_DESC=$(uci -q get "network.${PEER_SECTION}.description" 2>/dev/null)
     [ -z "$CURRENT_HOST" ] && CURRENT_HOST="N/A"

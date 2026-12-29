@@ -155,7 +155,7 @@ config settings 'config'
 
 ## Network Configuration Updates
 
-When switching servers, the app modifies the WireGuard peer section in `/etc/config/network`:
+When switching servers, the app looks for a peer of the interface with the server's public key (or its description, if the key has changed) and updates it. If there is none, it adds a new peer and copies `allowed_ips`, `route_allowed_ips` and `persistent_keepalive` from the active peer. All other peers are set to `disabled '1'`:
 
 ```
 config wireguard_<InterfaceName>
@@ -163,6 +163,7 @@ config wireguard_<InterfaceName>
     option public_key '<server_public_key>'
     option endpoint_host '<server_ip>'
     option endpoint_port '51820'
+    option disabled '0'
 ```
 
 The peer section name pattern is `wireguard_<InterfaceName>` where `<InterfaceName>` is the UCI network interface name.

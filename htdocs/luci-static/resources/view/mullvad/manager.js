@@ -217,7 +217,7 @@ return view.extend({
 		s.addremove = false;
 
 		o = s.option(form.ListValue, 'wireguard_interface', _('WireGuard Interface'),
-			_('The interface used for Mullvad. Switching servers overwrites the peer of this interface.'));
+			_('The interface used for Mullvad. The selected server is added as peer or its existing peer is updated. All other peers of this interface are disabled.'));
 		if (!interfaces.length) {
 			o.value('', _('No WireGuard interface found'));
 			o.readonly = true;
@@ -393,6 +393,7 @@ return view.extend({
 				E('li', {}, [E('strong', {}, _('IP Address: ')), serverInfo.ipv4]),
 				E('li', {}, [E('strong', {}, _('Port: ')), serverInfo.port])
 			]),
+			E('p', {}, _('All other peers of this interface will be disabled.')),
 			E('p', {}, E('em', {}, _('Note: Your VPN connection will be interrupted briefly during the switch.'))),
 			E('div', { 'class': 'right' }, [
 				E('button', {

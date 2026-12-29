@@ -66,7 +66,9 @@ This app assumes you already have a working Mullvad WireGuard configuration in `
 - An associated peer section
 - Your Mullvad account's private key configured
 
-The app will update the peer's public key and endpoint when switching servers.
+When switching servers, the app adds the server as a new peer or updates its existing peer, and disables all other peers of the interface.
+
+**Use an interface that is only for Mullvad**: peers for other purposes, such as your phone or a second location, are disabled as well.
 
 ### Setting Up Mullvad WireGuard (If Not Already Configured)
 
@@ -187,7 +189,7 @@ The app will automatically detect your WireGuard interface by:
 2. Checking for an associated peer section following the pattern `wireguard_<InterfaceName>`
 3. Saving the detected interface name to `/etc/config/mullvad` on the first server switch
 
-If you have several WireGuard interfaces with peers, the app does not guess, because switching servers overwrites the peer. Select the interface under **Settings → WireGuard Interface** and click **Save & Apply** in that case.
+If you have several WireGuard interfaces with peers, the app does not guess, because switching servers changes the peers of the interface. Select the interface under **Settings → WireGuard Interface** and click **Save & Apply** in that case.
 
 ### Manual Configuration
 
@@ -235,7 +237,7 @@ Fetches the server list from Mullvad's API (`https://api.mullvad.net/app/v1/rela
 **Output**: the server list as JSON on stdout, or `{"error": "..."}`
 
 ### mullvad-apply-server.sh
-Updates the WireGuard peer configuration with a new server's details.
+Adds the server as a WireGuard peer or updates its existing peer, and disables all other peers of the interface.
 
 **Usage**:
 ```bash
@@ -271,24 +273,39 @@ config settings 'config'
 
 ### Network Configuration Changes
 
-When you switch servers, the app updates `/etc/config/network`:
+When you switch servers, the app updates the peers of the selected interface in `/etc/config/network`:
+
+- If there already is a peer with the server's public key, it is updated and enabled
+- Otherwise a new peer is added. `allowed_ips`, `route_allowed_ips` and `persistent_keepalive` are copied from the active peer
+- All other peers of the interface are disabled, but not deleted
 
 **Before**:
 ```
 config wireguard_MullvadWG
-    option description 'se-sto-wg-101'
+    option description 'Mullvad VPN Server: se-sto-wg-101'
     option public_key 'old_server_public_key'
     option endpoint_host '185.65.134.66'
     option endpoint_port '51820'
+    list allowed_ips '0.0.0.0/0'
 ```
 
 **After**:
 ```
 config wireguard_MullvadWG
-    option description 'gr-ath-wg-102'
+    option description 'Mullvad VPN Server: se-sto-wg-101'
+    option public_key 'old_server_public_key'
+    option endpoint_host '185.65.134.66'
+    option endpoint_port '51820'
+    list allowed_ips '0.0.0.0/0'
+    option disabled '1'
+
+config wireguard_MullvadWG
+    list allowed_ips '0.0.0.0/0'
+    option description 'Mullvad VPN Server: gr-ath-wg-102'
     option public_key 'new_server_public_key'
     option endpoint_host '185.213.154.68'
     option endpoint_port '51820'
+    option disabled '0'
 ```
 
 ## OpenWrt Updates
@@ -415,6 +432,7 @@ This is a custom application for managing Mullvad WireGuard configurations on Op
 - **1.0.2**
   - Fix interface auto-detection, which never ran because of a preset interface name
   - Add a selection for the WireGuard interface
+  - Keep existing peers: add or update the selected server and disable all other peers
   - Fix possibly updating the wrong peer when interface names share a prefix
   - Fix outdated connections being shown as connected
   - Fix cache settings not being saved
