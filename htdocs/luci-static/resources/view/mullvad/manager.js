@@ -4,6 +4,14 @@
 'require fs';
 'require ui';
 'require uci';
+'require rpc';
+
+var callUciCommit = rpc.declare({
+	object: 'uci',
+	method: 'commit',
+	params: [ 'config' ],
+	reject: true
+});
 
 return view.extend({
 	statusPollTimer: null,
@@ -202,7 +210,8 @@ return view.extend({
 
 			o.value(value, label);
 		});
-		o.rmempty = false;
+		// Optional: settings can be saved without selecting a server
+		o.rmempty = true;
 
 		// Settings Section
 		s = m.section(form.NamedSection, '__settings__', '__settings__', _('Settings'));
@@ -219,26 +228,6 @@ return view.extend({
 		o.placeholder = '86400';
 		o.depends('cache_enabled', '1');
 
-		// Override default save behavior
-		m.save = function() {
-			// Save settings to UCI
-			var cacheEnabled = document.querySelector('input[name="cbid.__settings__.__settings__.cache_enabled"]');
-			var cacheTTL = document.querySelector('input[name="cbid.__settings__.__settings__.cache_ttl"]');
-
-			if (cacheEnabled) {
-				uci.set('mullvad', 'config', 'cache_enabled', cacheEnabled.checked ? '1' : '0');
-			}
-			if (cacheTTL && cacheTTL.value) {
-				uci.set('mullvad', 'config', 'cache_ttl', cacheTTL.value);
-			}
-
-			return uci.save().then(function() {
-				ui.addNotification(null, E('p', _('Settings saved successfully')), 'info');
-			}).catch(function(err) {
-				ui.addNotification(null, E('p', _('Failed to save settings: ') + err.message), 'error');
-			});
-		};
-
 		return m.render().then(function(rendered) {
 			// Add custom buttons
 			var buttonBar = E('div', { 'class': 'cbi-page-actions' }, [
@@ -249,7 +238,7 @@ return view.extend({
 				' ',
 				E('button', {
 					'class': 'btn cbi-button cbi-button-apply',
-					'click': L.bind(self.handleSaveAndApply, self, servers, m)
+					'click': L.bind(self.handleSaveAndApply, self, m)
 				}, _('Save & Apply'))
 			]);
 
@@ -320,50 +309,41 @@ return view.extend({
 		});
 	},
 
-	handleSaveAndApply: function(servers, m, ev) {
+	// Validate the form and commit the settings to /etc/config/mullvad
+	saveSettings: function(m) {
+		return m.parse().then(function() {
+			var enabled = m.data.get('json', '__settings__', 'cache_enabled');
+
+			uci.set('mullvad', 'config', 'cache_enabled', enabled);
+			// The TTL field is hidden while caching is disabled, keep the old value
+			if (enabled === '1')
+				uci.set('mullvad', 'config', 'cache_ttl', m.data.get('json', '__settings__', 'cache_ttl') || '86400');
+
+			return uci.save();
+		}).then(function() {
+			return callUciCommit('mullvad');
+		});
+	},
+
+	handleSaveAndApply: function(m, ev) {
 		var self = this;
-		ev.target.classList.add('spinning');
-		ev.target.disabled = true;
+		var button = ev.target;
+		button.classList.add('spinning');
+		button.disabled = true;
 
-		// First, save settings
-		var cacheEnabled = document.querySelector('input[name="cbid.__settings__.__settings__.cache_enabled"]');
-		var cacheTTL = document.querySelector('input[name="cbid.__settings__.__settings__.cache_ttl"]');
+		return this.saveSettings(m).then(function() {
+			var server = m.data.get('json', '__server__', 'server');
 
-		if (cacheEnabled) {
-			uci.set('mullvad', 'config', 'cache_enabled', cacheEnabled.checked ? '1' : '0');
-		}
-		if (cacheTTL && cacheTTL.value) {
-			uci.set('mullvad', 'config', 'cache_ttl', cacheTTL.value);
-		}
+			if (server)
+				return self.confirmAndApplyServer(JSON.parse(server), button);
 
-		return uci.save().then(function() {
-			// Check if a server is selected
-			var serverSelect = document.getElementById('widget.cbid.json.__server__.server');
-
-			if (serverSelect && serverSelect.value && serverSelect.value !== '') {
-				// Server selected, apply it
-				var serverInfo;
-				try {
-					serverInfo = JSON.parse(serverSelect.value);
-				} catch(e) {
-					ui.addNotification(null, E('p', _('Invalid server selection')), 'error');
-					ev.target.classList.remove('spinning');
-					ev.target.disabled = false;
-					return Promise.resolve();
-				}
-
-				// Show confirmation dialog
-				return self.confirmAndApplyServer(serverInfo, ev.target);
-			} else {
-				// No server selected, just save settings
-				ev.target.classList.remove('spinning');
-				ev.target.disabled = false;
-				ui.addNotification(null, E('p', _('Settings saved successfully')), 'info');
-				return Promise.resolve();
-			}
+			// No server selected, just save settings
+			button.classList.remove('spinning');
+			button.disabled = false;
+			ui.addNotification(null, E('p', _('Settings saved successfully')), 'info');
 		}).catch(function(err) {
-			ev.target.classList.remove('spinning');
-			ev.target.disabled = false;
+			button.classList.remove('spinning');
+			button.disabled = false;
 			ui.addNotification(null, E('p', _('Failed to save: ') + err.message), 'error');
 		});
 	},
@@ -397,60 +377,6 @@ return view.extend({
 						ui.hideModal();
 						this.applyServerChange(serverInfo, button);
 					}, self)
-				}, _('Apply'))
-			])
-		]);
-	},
-
-	handleApplyServer: function(servers, ev) {
-		ev.target.classList.add('spinning');
-		ev.target.disabled = true;
-
-		// Find the server dropdown using the correct ID
-		var serverSelect = document.getElementById('widget.cbid.json.__server__.server');
-
-		if (!serverSelect || !serverSelect.value || serverSelect.value === '') {
-			ui.addNotification(null, E('p', _('Please select a server first')), 'warning');
-			ev.target.classList.remove('spinning');
-			ev.target.disabled = false;
-			return Promise.resolve();
-		}
-
-		var serverInfo;
-		try {
-			serverInfo = JSON.parse(serverSelect.value);
-		} catch(e) {
-			ui.addNotification(null, E('p', _('Invalid server selection')), 'error');
-			ev.target.classList.remove('spinning');
-			ev.target.disabled = false;
-			return Promise.resolve();
-		}
-
-		// Confirm with user
-		return ui.showModal(_('Confirm Server Change'), [
-			E('p', {}, _('Are you sure you want to switch to the following server?')),
-			E('ul', {}, [
-				E('li', {}, [E('strong', {}, _('Hostname: ')), serverInfo.hostname]),
-				E('li', {}, [E('strong', {}, _('IP Address: ')), serverInfo.ipv4]),
-				E('li', {}, [E('strong', {}, _('Port: ')), serverInfo.port])
-			]),
-			E('p', {}, E('em', {}, _('Note: Your VPN connection will be interrupted briefly during the switch.'))),
-			E('div', { 'class': 'right' }, [
-				E('button', {
-					'class': 'btn',
-					'click': function() {
-						ui.hideModal();
-						ev.target.classList.remove('spinning');
-						ev.target.disabled = false;
-					}
-				}, _('Cancel')),
-				' ',
-				E('button', {
-					'class': 'btn cbi-button-action',
-					'click': L.bind(function() {
-						ui.hideModal();
-						this.applyServerChange(serverInfo, ev.target);
-					}, this)
 				}, _('Apply'))
 			])
 		]);

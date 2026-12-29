@@ -401,6 +401,7 @@ This is a custom application for managing Mullvad WireGuard configurations on Op
   - Fix interface auto-detection, which never ran because of a preset interface name
   - Fix possibly updating the wrong peer when interface names share a prefix
   - Fix outdated connections being shown as connected
+  - Fix cache settings not being saved
   - Fix the server list being downloaded on every page load
   - Remove the server list cache in `/etc/config/mullvad`, which never worked
   - Packages for OpenWrt 24.10 (`.ipk`) and 25.12 (`.apk`)

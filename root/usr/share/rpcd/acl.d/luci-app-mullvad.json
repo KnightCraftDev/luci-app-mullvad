@@ -15,6 +15,9 @@
 		},
 		"write": {
 			"cgi-io": [ "exec" ],
+			"ubus": {
+				"uci": [ "commit" ]
+			},
 			"uci": [ "network", "mullvad" ],
 			"file": {
 				"/usr/bin/mullvad-apply-server.sh": [ "exec" ],

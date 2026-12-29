@@ -45,6 +45,8 @@ The old shipped default `MullvadWG` counts as not configured if no such interfac
 
 **Safe Configuration Changes**: The app stages UCI changes without immediately reloading the network. LuCI's save/apply mechanism handles the actual network reload, preventing partial configuration states.
 
+**Saving Settings**: `saveSettings()` in the view validates the form with `m.parse()`, reads the values from `m.data` (never from the DOM) and commits only the `mullvad` config via the ubus call `uci commit`. The ACL grants this in the write section.
+
 **Status Polling**: Frontend polls status every 30 seconds using `getStatus()` → `mullvad-get-status.sh` → `wg show`.
 
 **Script Execution Method**: The frontend uses `fs.exec_direct()` instead of `fs.exec()` to execute backend shell scripts:
