@@ -80,19 +80,45 @@ return view.extend({
 		});
 	},
 
-	fetchServers: function() {
+	// Run a backend script that reports its result as JSON on stdout.
+	// exec_direct() does not expose exit codes, so rejects on empty or invalid
+	// output and on a reported "error".
+	execJSON: function(command, args) {
+		return fs.exec_direct(command, args).then(function(res) {
+			var data;
+			try {
+				data = JSON.parse(res);
+			} catch(e) {
+				throw new Error(_('Unexpected output from %s').format(command));
+			}
+			if (data.error)
+				throw new Error(data.error);
+			return data;
+		});
+	},
+
+	// ifup/ifdown always exit with 0 and only print an error message
+	execInterfaceCommand: function(command, iface) {
+		return fs.exec_direct(command, [iface]).then(function(res) {
+			if (/not found/.test(res || ''))
+				throw new Error(res.trim());
+		});
+	},
+
+	// Download the server list, rejects on failure
+	downloadServers: function() {
 		ui.showModal(_('Fetching Server List'), [
 			E('p', { 'class': 'spinning' }, _('Downloading latest Mullvad server list...'))
 		]);
 
-		return fs.exec_direct('/usr/bin/mullvad-fetch-servers.sh', []).then(function(res) {
-			// exec_direct throws on error, so if we're here it succeeded
-			return fs.read('/tmp/mullvad_servers.json');
-		}).then(function(data) {
+		return this.execJSON('/usr/bin/mullvad-fetch-servers.sh', []).finally(function() {
 			ui.hideModal();
-			return JSON.parse(data);
-		}).catch(function(err) {
-			ui.hideModal();
+		});
+	},
+
+	// Download the server list, falls back to an empty list on failure
+	fetchServers: function() {
+		return this.downloadServers().catch(function(err) {
 			ui.addNotification(null, E('p', _('Failed to fetch server list: ') + err.message), 'error');
 			return { wireguard: {}, locations: {} };
 		});
@@ -320,7 +346,7 @@ return view.extend({
 		ev.target.classList.add('spinning');
 		ev.target.disabled = true;
 
-		return this.fetchServers().then(function() {
+		return this.downloadServers().then(function() {
 			ui.addNotification(null, E('p', _('Server list refreshed successfully. Reloading page...')), 'info');
 			setTimeout(function() {
 				window.location.reload();
@@ -474,22 +500,18 @@ return view.extend({
 			E('p', { 'class': 'spinning' }, _('Updating WireGuard configuration...'))
 		]);
 
-		return fs.exec_direct('/usr/bin/mullvad-apply-server.sh', [
+		return this.execJSON('/usr/bin/mullvad-apply-server.sh', [
 			serverInfo.hostname,
 			serverInfo.public_key,
 			serverInfo.ipv4,
 			serverInfo.port
 		]).then(function(res) {
-			// exec_direct throws on error, so if we're here it succeeded
 			ui.hideModal();
 			ui.addNotification(null, E('p', _('Configuration updated. Reloading interface...')), 'info');
 
-			// Get WireGuard interface name from config
-			var wgInterface = uci.get('mullvad', 'config', 'wireguard_interface') || 'MullvadWG';
-
 			// Reload WireGuard interface using ifdown/ifup
-			return fs.exec_direct('/sbin/ifdown', [wgInterface]).then(function() {
-				return fs.exec_direct('/sbin/ifup', [wgInterface]);
+			return self.execInterfaceCommand('/sbin/ifdown', res.interface).then(function() {
+				return self.execInterfaceCommand('/sbin/ifup', res.interface);
 			});
 		}).then(function() {
 			button.classList.remove('spinning');

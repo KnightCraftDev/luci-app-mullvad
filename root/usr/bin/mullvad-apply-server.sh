@@ -2,13 +2,29 @@
 # Mullvad Server Configuration Applier
 # Updates WireGuard peer configuration with new Mullvad server
 # Usage: mullvad-apply-server.sh <hostname> <public_key> <endpoint_ip> <endpoint_port>
+#
+# cgi-exec discards exit codes, so the result is printed to stdout as JSON:
+#   {"success": true, "interface": "..."} or {"success": false, "error": "..."}
+# Log messages go to stderr.
+
+# Keep the original stdout for the JSON result, send everything else to stderr
+exec 3>&1 1>&2
+
+escape_json() {
+    printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+fail() {
+    echo "ERROR: $1"
+    printf '{"success": false, "error": "%s"}\n' "$(escape_json "$1")" >&3
+    exit 1
+}
 
 # Validate arguments
 if [ $# -ne 4 ]; then
-    echo "ERROR: Invalid number of arguments"
     echo "Usage: $0 <hostname> <public_key> <endpoint_ip> <endpoint_port>"
     echo "Example: $0 us-nyc-wg-301 abc123... 192.0.2.1 51820"
-    exit 1
+    fail "Invalid number of arguments"
 fi
 
 HOSTNAME="$1"
@@ -18,32 +34,27 @@ ENDPOINT_PORT="$4"
 
 # Input validation
 if [ -z "$HOSTNAME" ] || [ -z "$PUBLIC_KEY" ] || [ -z "$ENDPOINT_IP" ] || [ -z "$ENDPOINT_PORT" ]; then
-    echo "ERROR: All parameters must be non-empty"
-    exit 1
+    fail "All parameters must be non-empty"
 fi
 
 # Validate endpoint port is numeric
 if ! echo "$ENDPOINT_PORT" | grep -qE '^[0-9]+$'; then
-    echo "ERROR: Endpoint port must be numeric"
-    exit 1
+    fail "Endpoint port must be numeric"
 fi
 
 # Validate endpoint port range
 if [ "$ENDPOINT_PORT" -lt 1 ] || [ "$ENDPOINT_PORT" -gt 65535 ]; then
-    echo "ERROR: Endpoint port must be between 1 and 65535"
-    exit 1
+    fail "Endpoint port must be between 1 and 65535"
 fi
 
 # Validate IP address format (basic check)
 if ! echo "$ENDPOINT_IP" | grep -qE '^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$'; then
-    echo "ERROR: Invalid IP address format"
-    exit 1
+    fail "Invalid IP address format"
 fi
 
 # Validate public key format (base64, typically 44 characters for WireGuard)
 if ! echo "$PUBLIC_KEY" | grep -qE '^[A-Za-z0-9+/]+=*$'; then
-    echo "ERROR: Invalid public key format (must be base64)"
-    exit 1
+    fail "Invalid public key format (must be base64)"
 fi
 
 # Auto-detect WireGuard interface or use configured value
@@ -87,9 +98,7 @@ fi
 PEER_SECTION=$(uci show network | grep "^network\..*=wireguard_${WG_INTERFACE}" | head -1 | cut -d. -f2 | cut -d= -f1)
 
 if [ -z "$PEER_SECTION" ]; then
-    echo "ERROR: Could not find WireGuard peer section for interface $WG_INTERFACE"
-    echo "Expected section name pattern: wireguard_${WG_INTERFACE}"
-    exit 1
+    fail "Could not find WireGuard peer section for interface $WG_INTERFACE"
 fi
 
 echo "Found peer section: network.$PEER_SECTION"
@@ -113,37 +122,33 @@ echo "Updating UCI configuration..."
 
 uci set network.${PEER_SECTION}.public_key="$PUBLIC_KEY"
 if [ $? -ne 0 ]; then
-    echo "ERROR: Failed to set public_key"
-    exit 1
+    fail "Failed to set public_key"
 fi
 
 uci set network.${PEER_SECTION}.endpoint_host="$ENDPOINT_IP"
 if [ $? -ne 0 ]; then
-    echo "ERROR: Failed to set endpoint_host"
-    exit 1
+    fail "Failed to set endpoint_host"
 fi
 
 uci set network.${PEER_SECTION}.endpoint_port="$ENDPOINT_PORT"
 if [ $? -ne 0 ]; then
-    echo "ERROR: Failed to set endpoint_port"
-    exit 1
+    fail "Failed to set endpoint_port"
 fi
 
 uci set network.${PEER_SECTION}.description="Mullvad VPN Server: $HOSTNAME"
 if [ $? -ne 0 ]; then
-    echo "ERROR: Failed to set description"
-    exit 1
+    fail "Failed to set description"
 fi
 
 # Commit changes to UCI
 echo "Committing changes to UCI..."
 uci commit network
 if [ $? -ne 0 ]; then
-    echo "ERROR: Failed to commit UCI changes"
-    exit 1
+    fail "Failed to commit UCI changes"
 fi
 
 echo "OK: Configuration updated successfully"
 echo "NOTE: Changes committed to UCI but not yet applied"
 echo "      Use LuCI 'Apply' button or run '/etc/init.d/network reload' to apply changes"
+printf '{"success": true, "interface": "%s"}\n' "$(escape_json "$WG_INTERFACE")" >&3
 exit 0

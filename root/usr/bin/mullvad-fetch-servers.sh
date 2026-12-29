@@ -1,80 +1,47 @@
 #!/bin/sh
 # Mullvad Server List Fetcher
-# Fetches active WireGuard servers from Mullvad API and caches them
+# Fetches the relay list from the Mullvad API, caches it and prints it to stdout.
+#
+# cgi-exec discards exit codes, so failures are also reported on stdout as
+# {"error": "..."}. Log messages go to stderr.
 
 API_URL="https://api.mullvad.net/app/v1/relays"
 CACHE_FILE="/tmp/mullvad_servers.json"
 UCI_CONFIG="mullvad"
+TMP_FILE="${CACHE_FILE}.$$"
 
-# Fetch from Mullvad API
-fetch_servers() {
-    echo "Fetching server list from Mullvad API..." >&2
-    RESPONSE=$(curl -s --max-time 30 "$API_URL" 2>&1)
-    CURL_EXIT=$?
+trap 'rm -f "$TMP_FILE"' EXIT
 
-    if [ $CURL_EXIT -ne 0 ]; then
-        echo "ERROR: curl failed with exit code $CURL_EXIT" >&2
-        return 1
-    fi
-
-    if [ -z "$RESPONSE" ]; then
-        echo "ERROR: Empty response from API" >&2
-        return 1
-    fi
-
-    # Basic JSON validation - check for opening brace
-    if ! echo "$RESPONSE" | grep -q '^{'; then
-        echo "ERROR: Invalid JSON response" >&2
-        return 1
-    fi
-
-    echo "$RESPONSE"
-    return 0
+fail() {
+    echo "ERROR: $1" >&2
+    printf '{"error": "%s"}\n' "$1"
+    exit 1
 }
 
-# Main execution
-main() {
-    # Fetch from API
-    RESPONSE=$(fetch_servers)
-    if [ $? -ne 0 ]; then
-        echo "$RESPONSE" >&2
-        exit 1
-    fi
+echo "Fetching server list from Mullvad API..." >&2
+curl -sf --max-time 30 -o "$TMP_FILE" "$API_URL"
+CURL_EXIT=$?
+[ $CURL_EXIT -eq 0 ] || fail "Download failed (curl exit code $CURL_EXIT)"
 
-    # Save to temporary cache file
-    echo "$RESPONSE" > "$CACHE_FILE"
-    if [ $? -ne 0 ]; then
-        echo "ERROR: Failed to write cache file" >&2
-        exit 1
-    fi
+# Make sure we got a complete relay list before replacing the cached one
+FIRST_RELAY=$(jsonfilter -i "$TMP_FILE" -e '@.wireguard.relays[0].hostname' 2>/dev/null)
+[ -n "$FIRST_RELAY" ] || fail "Invalid response from Mullvad API"
 
-    echo "Server list saved to $CACHE_FILE" >&2
+mv "$TMP_FILE" "$CACHE_FILE" || fail "Could not write $CACHE_FILE"
+echo "Server list saved to $CACHE_FILE" >&2
 
-    # Update UCI cache if enabled
-    CACHE_ENABLED=$(uci -q get ${UCI_CONFIG}.config.cache_enabled)
-    if [ "$CACHE_ENABLED" = "1" ]; then
-        echo "Updating UCI cache..." >&2
-
-        # Store compressed JSON in UCI (single line, no extra whitespace)
-        COMPRESSED=$(echo "$RESPONSE" | tr -d '\n' | tr -s ' ')
-
-        # Set UCI values
-        uci -q set ${UCI_CONFIG}.servers.data="$COMPRESSED" 2>/dev/null
-        uci -q set ${UCI_CONFIG}.servers.timestamp="$(date +%s)" 2>/dev/null
-        uci -q set ${UCI_CONFIG}.config.last_fetch="$(date +%s)" 2>/dev/null
-        uci commit ${UCI_CONFIG} 2>/dev/null
-
-        if [ $? -eq 0 ]; then
-            echo "UCI cache updated successfully" >&2
-        else
-            echo "WARNING: Failed to update UCI cache (continuing anyway)" >&2
-        fi
+# Update UCI cache if enabled
+if [ "$(uci -q get ${UCI_CONFIG}.config.cache_enabled)" = "1" ]; then
+    # Store compressed JSON in UCI (single line, no extra whitespace)
+    COMPRESSED=$(tr -d '\n' < "$CACHE_FILE" | tr -s ' ')
+    if uci -q set ${UCI_CONFIG}.servers.data="$COMPRESSED" 2>/dev/null; then
+        NOW=$(date +%s)
+        uci -q set ${UCI_CONFIG}.servers.timestamp="$NOW"
+        uci -q set ${UCI_CONFIG}.config.last_fetch="$NOW"
+        uci -q commit ${UCI_CONFIG}
     else
-        echo "UCI caching disabled" >&2
+        echo "WARNING: Failed to update UCI cache (continuing anyway)" >&2
     fi
+fi >/dev/null
 
-    echo "OK: Server list fetched and cached successfully" >&2
-    exit 0
-}
-
-main
+cat "$CACHE_FILE"
