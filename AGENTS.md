@@ -206,3 +206,17 @@ The peer section name pattern is `wireguard_<InterfaceName>` where `<InterfaceNa
 - Use conventional commit format when appropriate
 - Keep commit messages clear and descriptive
 - Do not include AI authorship trailers unless specifically requested by the user
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs are tracked as GitHub issues in the fork `KnightCraftDev/luci-app-mullvad`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default triage labels are used unchanged. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
