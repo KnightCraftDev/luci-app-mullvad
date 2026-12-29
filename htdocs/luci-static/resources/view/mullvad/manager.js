@@ -13,6 +13,9 @@ var callUciCommit = rpc.declare({
 	reject: true
 });
 
+// Users with read-only access can view the status but not change anything
+var isReadonlyView = !L.hasViewPermission() || null;
+
 return view.extend({
 	statusPollTimer: null,
 	currentServerData: null,
@@ -160,6 +163,8 @@ return view.extend({
 		}, _('Mullvad WireGuard Manager'),
 			_('Manage your Mullvad WireGuard VPN server connection. Select a server, configure caching, and monitor connection status.'));
 
+		m.readonly = isReadonlyView;
+
 		// Connection Status Section
 		s = m.section(form.NamedSection, '__status__', 'status');
 		s.tab('status', _('Connection Status'));
@@ -233,12 +238,14 @@ return view.extend({
 			var buttonBar = E('div', { 'class': 'cbi-page-actions' }, [
 				E('button', {
 					'class': 'btn cbi-button cbi-button-action',
-					'click': L.bind(self.handleRefreshServers, self)
+					'click': L.bind(self.handleRefreshServers, self),
+					'disabled': isReadonlyView
 				}, _('Refresh Server List')),
 				' ',
 				E('button', {
 					'class': 'btn cbi-button cbi-button-apply',
-					'click': L.bind(self.handleSaveAndApply, self, m)
+					'click': L.bind(self.handleSaveAndApply, self, m),
+					'disabled': isReadonlyView
 				}, _('Save & Apply'))
 			]);
 

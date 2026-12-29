@@ -55,7 +55,7 @@ The old shipped default `MullvadWG` counts as not configured if no such interfac
 - Return format: `fs.exec_direct()` returns a raw string (stdout), while `fs.exec()` returns `{code, stdout, stderr}`
 - Error handling: `fs.exec_direct()` does **not** detect script failures (`cgi-exec` discards the exit code). Scripts therefore report their result as JSON on stdout (`error` on failure) and log to stderr; the frontend evaluates it via `execJSON()`
 - Do not use `fs.read()` for the server list: rpcd rejects files of 256 KB or more with "Not supported". The fetch script prints the list to stdout instead
-- **ACL Requirement**: To use `fs.exec_direct()`, the ACL must grant `"cgi-io": [ "exec" ]` permission in both read and write sections, plus individual script execution permissions under the `file` section
+- **ACL Requirement**: To use `fs.exec_direct()`, the ACL must grant `"cgi-io": [ "exec" ]` permission in both read and write sections, plus individual script execution permissions under the `file` section. The read section may only execute scripts that change nothing on the router (status, server list); everything else belongs in the write section
 
 ## Building and Testing
 

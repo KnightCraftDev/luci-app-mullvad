@@ -6,11 +6,7 @@
 			"uci": [ "network", "mullvad" ],
 			"file": {
 				"/usr/bin/mullvad-fetch-servers.sh": [ "exec" ],
-				"/usr/bin/mullvad-apply-server.sh": [ "exec" ],
-				"/usr/bin/mullvad-get-status.sh": [ "exec" ],
-				"/etc/init.d/network": [ "exec" ],
-				"/sbin/ifdown": [ "exec" ],
-				"/sbin/ifup": [ "exec" ]
+				"/usr/bin/mullvad-get-status.sh": [ "exec" ]
 			}
 		},
 		"write": {
