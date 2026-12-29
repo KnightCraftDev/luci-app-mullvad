@@ -37,7 +37,7 @@ opkg update
 opkg install /tmp/luci-app-mullvad_1.0.2-r1_all.ipk
 ```
 
-`--allow-untrusted` is required because the package is not signed with an OpenWrt key.
+`--allow-untrusted` is required because the package is not signed with an OpenWrt key. For the same reason, uploading the `.apk` in LuCI (**System → Software**) fails with `UNTRUSTED signature`. Install it via SSH as shown above.
 
 Then access the application at **Services → Mullvad WireGuard** in your router's LuCI interface.
 
