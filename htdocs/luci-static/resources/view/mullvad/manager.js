@@ -8,6 +8,7 @@
 return view.extend({
 	statusPollTimer: null,
 	currentServerData: null,
+	wgInterface: null,
 
 	load: function() {
 		var self = this;
@@ -173,6 +174,7 @@ return view.extend({
 
 		// Store server data for later use
 		this.currentServerData = servers;
+		this.wgInterface = status.interface;
 
 		m = new form.JSONMap({
 			'__server__': {
@@ -205,17 +207,9 @@ return view.extend({
 
 		// Get current server from UCI
 		var currentHostname = 'None';
-		var currentPeerSection = null;
-		var networkSections = uci.sections('network');
-		for (var i = 0; i < networkSections.length; i++) {
-			var section = networkSections[i];
-			if (section['.type'] === 'wireguard_MullvadWG' ||
-			    (section['.type'].indexOf('wireguard_') === 0)) {
-				currentPeerSection = section;
-				currentHostname = section.description || 'Unknown';
-				break;
-			}
-		}
+		var peers = status.interface ? uci.sections('network', 'wireguard_' + status.interface) : [];
+		if (peers.length)
+			currentHostname = peers[0].description || 'Unknown';
 
 		// Add current server display
 		o = s.option(form.DummyValue, '_current', _('Current Server'));
@@ -311,6 +305,7 @@ return view.extend({
 
 		return E('div', { 'class': 'table-wrapper' }, [
 			E('h3', {}, _('Current Status')),
+			status.error ? E('p', { 'class': 'alert-message warning' }, status.error) : '',
 			E('table', { 'class': 'table' }, [
 				E('tr', { 'class': 'tr' }, [
 					E('td', { 'class': 'td left', 'style': 'width: 30%; font-weight: bold' }, _('Connection')),
@@ -320,6 +315,10 @@ return view.extend({
 							'style': 'padding: 3px 8px; border-radius: 3px'
 						}, connectedText)
 					])
+				]),
+				E('tr', { 'class': 'tr' }, [
+					E('td', { 'class': 'td left', 'style': 'font-weight: bold' }, _('Interface')),
+					E('td', { 'class': 'td left' }, status.interface || _('N/A'))
 				]),
 				E('tr', { 'class': 'tr' }, [
 					E('td', { 'class': 'td left', 'style': 'font-weight: bold' }, _('Current Server')),
@@ -413,6 +412,7 @@ return view.extend({
 		return ui.showModal(_('Confirm Server Change'), [
 			E('p', {}, _('Are you sure you want to switch to the following server?')),
 			E('ul', {}, [
+				E('li', {}, [E('strong', {}, _('Interface: ')), self.wgInterface || _('N/A')]),
 				E('li', {}, [E('strong', {}, _('Hostname: ')), serverInfo.hostname]),
 				E('li', {}, [E('strong', {}, _('IP Address: ')), serverInfo.ipv4]),
 				E('li', {}, [E('strong', {}, _('Port: ')), serverInfo.port])
@@ -533,6 +533,7 @@ return view.extend({
 	refreshStatus: function() {
 		var self = this;
 		return this.getStatus().then(function(status) {
+			self.wgInterface = status.interface;
 			var statusDiv = document.querySelector('.cbi-section-node');
 			if (statusDiv) {
 				statusDiv.innerHTML = '';

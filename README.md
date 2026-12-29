@@ -62,7 +62,7 @@ Then access the application at **Services → Mullvad WireGuard** in your router
 
 ### Existing WireGuard Configuration
 This app assumes you already have a working Mullvad WireGuard configuration in `/etc/config/network` with:
-- A WireGuard interface (the app will auto-detect it, or defaults to `MullvadWG`)
+- A WireGuard interface (the app detects it automatically if there is only one)
 - An associated peer section
 - Your Mullvad account's private key configured
 
@@ -174,7 +174,7 @@ ls -la /www/luci-static/resources/view/mullvad/manager.js
 #### Cache Settings
 - **Enable Caching**: Store server list locally to reduce API calls
 - **Cache TTL**: Set how long cached data remains valid (default: 24 hours)
-- **WireGuard Interface**: Specify which interface to manage (auto-detected, or defaults to `MullvadWG`)
+- **WireGuard Interface**: Which interface to manage (auto-detected, or set via UCI, see below)
 
 ## Configuration for Different Interface Names
 
@@ -185,9 +185,9 @@ The app automatically detects your WireGuard interface on first run. However, if
 The app will automatically detect your WireGuard interface by:
 1. Looking for interfaces with `proto=wireguard` in `/etc/config/network`
 2. Checking for an associated peer section following the pattern `wireguard_<InterfaceName>`
-3. Saving the detected interface name to `/etc/config/mullvad` for future use
+3. Saving the detected interface name to `/etc/config/mullvad` on the first server switch
 
-No manual configuration needed in most cases!
+If you have several WireGuard interfaces with peers, the app does not guess, because switching servers overwrites the peer. Set the interface manually in that case.
 
 ### Manual Configuration
 
@@ -205,10 +205,7 @@ If auto-detection doesn't work or you want to specify a different interface:
    uci commit mullvad
    ```
 
-3. **Restart LuCI:**
-   ```bash
-   /etc/init.d/uhttpd restart
-   ```
+3. **Reload the page in LuCI**
 
 ### Examples
 
@@ -268,7 +265,7 @@ config settings 'config'
     option cache_enabled '1'                   # Enable/disable caching
     option cache_ttl '86400'                   # Cache TTL in seconds (24 hours)
     option auto_refresh_enabled '0'            # Reserved for future use
-    option wireguard_interface 'MullvadWG'     # WireGuard interface name
+    option wireguard_interface ''              # WireGuard interface name (empty: auto-detect)
     option last_fetch '0'                      # Timestamp of last API fetch
 
 config cache 'servers'
@@ -342,12 +339,14 @@ config wireguard_MullvadWG
 
 ### Interface Auto-Detection
 
-On first run or when not configured, the app automatically detects your WireGuard interface:
+When no interface is configured, the app automatically detects your WireGuard interface:
 
 1. **Searches for WireGuard interfaces** with `proto=wireguard` in `/etc/config/network`
 2. **Validates the interface** by checking for an associated peer section (`wireguard_<InterfaceName>`)
-3. **Saves the detected name** to `/etc/config/mullvad` for future use
-4. **Falls back to `MullvadWG`** if auto-detection fails
+3. **Uses the interface** only if there is exactly one match, otherwise the UI shows an error
+4. **Saves the detected name** to `/etc/config/mullvad` on the first server switch
+
+The old default `MullvadWG` is treated as not configured if no such interface exists.
 
 This ensures compatibility with any WireGuard interface name, whether you followed Mullvad's official guide (using `WGINTERFACE`) or chose your own naming convention.
 
@@ -402,6 +401,8 @@ This is a custom application for managing Mullvad WireGuard configurations on Op
 ## Version History
 
 - **1.0.2**
+  - Fix interface auto-detection, which never ran because of a preset interface name
+  - Fix possibly updating the wrong peer when interface names share a prefix
   - Packages for OpenWrt 24.10 (`.ipk`) and 25.12 (`.apk`)
   - Fix scripts not being executable after package installation
   - Fix "Not supported" error when loading the server list

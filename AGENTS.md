@@ -33,13 +33,13 @@ The application follows the standard OpenWrt/LuCI package structure:
 
 ### Key Design Patterns
 
-**Auto-detection Pattern**: The app automatically detects the WireGuard interface name on first run by:
+**Auto-detection Pattern**: The app automatically detects the WireGuard interface name if none is configured, by:
 1. Searching for interfaces with `proto=wireguard` in `/etc/config/network`
 2. Validating the interface has an associated peer section (`wireguard_<InterfaceName>`)
-3. Saving the detected name to `/etc/config/mullvad` for future use
-4. Falling back to `MullvadWG` if detection fails
+3. Using it only if there is exactly one match; otherwise the scripts report an error, because guessing could overwrite the wrong peer
+4. Saving the detected name to `/etc/config/mullvad` when a server is applied
 
-This logic is implemented in `mullvad-apply-server.sh` (`auto_detect_interface()` function).
+The old shipped default `MullvadWG` counts as not configured if no such interface exists. This logic is implemented in `root/usr/lib/mullvad/common.sh` (`resolve_interface()`), which the scripts source.
 
 **Two-tier Caching**: Server list is cached at two levels:
 1. Temporary file cache: `/tmp/mullvad_servers.json` (checked first, TTL-based)
@@ -134,6 +134,7 @@ uci show mullvad
 - `root/usr/bin/mullvad-fetch-servers.sh`: API client for Mullvad relay list
 - `root/usr/bin/mullvad-apply-server.sh`: UCI network configuration updater
 - `root/usr/bin/mullvad-get-status.sh`: WireGuard status parser
+- `root/usr/lib/mullvad/common.sh`: Shared shell helpers (interface and peer lookup, JSON escaping)
 - `.github/workflows/build-ipk.yml`: CI/CD for building the `.ipk` and `.apk` packages
 
 ## API Integration
@@ -150,7 +151,7 @@ uci show mullvad
 config settings 'config'
     option cache_enabled '1'                   # Enable/disable local caching
     option cache_ttl '86400'                   # Cache TTL in seconds (default: 24h)
-    option wireguard_interface 'MullvadWG'     # WireGuard interface name (auto-detected)
+    option wireguard_interface ''              # WireGuard interface name (empty: auto-detect)
     option last_fetch '0'                      # Timestamp of last API fetch
 
 config cache 'servers'

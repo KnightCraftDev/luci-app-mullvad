@@ -2,47 +2,15 @@
 # Mullvad WireGuard Status Checker
 # Returns JSON with current connection status, endpoint, handshake, and transfer stats
 
-# Auto-detect WireGuard interface or use configured value
-auto_detect_interface() {
-    # Look for WireGuard interfaces in network config
-    # Find interfaces with proto=wireguard and an associated peer
-    for iface in $(uci show network | grep "\.proto='wireguard'" | cut -d. -f2 | cut -d= -f1); do
-        # Check if there's a corresponding peer section (wireguard_<interface>)
-        if uci show network | grep -q "^network\..*=wireguard_${iface}"; then
-            echo "$iface"
-            return 0
-        fi
-    done
-    return 1
-}
+. /usr/lib/mullvad/common.sh
 
-# Get WireGuard interface name from mullvad config
-WG_INTERFACE=$(uci -q get mullvad.config.wireguard_interface 2>/dev/null)
-
-# If not configured, try auto-detection
-if [ -z "$WG_INTERFACE" ]; then
-    WG_INTERFACE=$(auto_detect_interface)
-
-    if [ -n "$WG_INTERFACE" ]; then
-        # Save the detected interface to config for future use
-        uci set mullvad.config.wireguard_interface="$WG_INTERFACE" 2>/dev/null
-        uci commit mullvad 2>/dev/null
-    else
-        # Default to MullvadWG if auto-detection fails
-        WG_INTERFACE="MullvadWG"
-    fi
-fi
-
-# Get WireGuard status
-WG_STATUS=$(wg show "$WG_INTERFACE" 2>/dev/null)
-
-# Check if interface exists
-if [ -z "$WG_STATUS" ]; then
+# Print a "not connected" status with an error message and exit
+fail() {
     cat <<EOF
 {
     "connected": false,
-    "interface": "$WG_INTERFACE",
-    "error": "Interface not found or WireGuard not running",
+    "interface": "$(escape_json "$WG_INTERFACE")",
+    "error": "$(escape_json "$1")",
     "endpoint": "N/A",
     "current_host": "N/A",
     "current_server": "Not configured",
@@ -52,17 +20,25 @@ if [ -z "$WG_STATUS" ]; then
 }
 EOF
     exit 0
-fi
+}
+
+# Get the configured or auto-detected WireGuard interface
+resolve_interface || fail "$WG_ERROR"
+
+# Get WireGuard status
+WG_STATUS=$(wg show "$WG_INTERFACE" 2>/dev/null)
+
+[ -n "$WG_STATUS" ] || fail "WireGuard interface $WG_INTERFACE is not running"
 
 # Find the peer section for this interface
-PEER_SECTION=$(uci show network 2>/dev/null | grep "^network\..*=wireguard_${WG_INTERFACE}" | head -1 | cut -d. -f2 | cut -d= -f1)
+PEER_SECTION=$(find_peer_section "$WG_INTERFACE")
 
 # Get current server info from UCI
 CURRENT_HOST="N/A"
 CURRENT_DESC="Not configured"
 if [ -n "$PEER_SECTION" ]; then
-    CURRENT_HOST=$(uci -q get network.${PEER_SECTION}.endpoint_host 2>/dev/null)
-    CURRENT_DESC=$(uci -q get network.${PEER_SECTION}.description 2>/dev/null)
+    CURRENT_HOST=$(uci -q get "network.${PEER_SECTION}.endpoint_host" 2>/dev/null)
+    CURRENT_DESC=$(uci -q get "network.${PEER_SECTION}.description" 2>/dev/null)
     [ -z "$CURRENT_HOST" ] && CURRENT_HOST="N/A"
     [ -z "$CURRENT_DESC" ] && CURRENT_DESC="Mullvad VPN Server"
 fi
@@ -97,10 +73,6 @@ if [ "$LATEST_HANDSHAKE" != "Never" ]; then
 fi
 
 # Escape special characters for JSON
-escape_json() {
-    echo "$1" | sed 's/"/\\"/g' | sed "s/'/\\'/g"
-}
-
 ENDPOINT=$(escape_json "$ENDPOINT")
 CURRENT_HOST=$(escape_json "$CURRENT_HOST")
 CURRENT_DESC=$(escape_json "$CURRENT_DESC")
